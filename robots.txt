@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nolo-mahj-club-official.netlify.app/sitemap.xml
