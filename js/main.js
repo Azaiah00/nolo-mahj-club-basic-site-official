@@ -154,6 +154,15 @@
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   });
+  // Logo: always back to the very top of the home page
+  var brand = $('.site-header .brand');
+  if (brand) brand.addEventListener('click', function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    document.body.classList.remove('menu-open'); toggle.setAttribute('aria-expanded', 'false');
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  });
   $$('.nav-links a').forEach(function (a) { a.addEventListener('click', function () { document.body.classList.remove('menu-open'); toggle.setAttribute('aria-expanded', 'false'); }); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) toggle.click(); });
 
