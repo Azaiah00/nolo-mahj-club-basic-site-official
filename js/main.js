@@ -59,23 +59,67 @@
   /* ---------- Tiles ---------- */
   window.NoloTiles.renderAll();
 
-  /* ---------- Prefill the form from event buttons ---------- */
-  var select = $('#f-exp'), msg = $('#f-msg');
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest('[data-pkg]'); if (!a || !select) return;
-    var v = a.getAttribute('data-pkg');
-    Array.prototype.forEach.call(select.options, function (o) { if (o.value === v || o.text === v) select.value = o.value; });
-    var note = a.getAttribute('data-note');
-    if (note && msg && !msg.value) msg.value = 'I\'m interested in: ' + note;
-  });
-
-  /* ---------- Inquiry form: Netlify Forms (+ optional Google Sheet) ---------- */
+  /* ---------- Guided 3-step inquiry form ---------- */
   var form = $('#contact-form');
   if (form) {
+    var steps = $$('.fstep', form), bars = $$('.steps-bar span', form), counter = $('#step-count'), cur = 1;
+    var radios = $$('input[name="experience"]', form), companyField = $('#company-field');
+    function show(n) {
+      cur = n;
+      steps.forEach(function (st) { st.classList.toggle('is-active', +st.dataset.step === n); });
+      bars.forEach(function (b, i) { b.classList.toggle('on', i < n); });
+      counter.textContent = 'Step ' + n + ' of 3' + (n === 1 ? ' \u00b7 about a minute' : n === 3 ? ' \u00b7 last step' : '');
+      var first = steps[n - 1].querySelector('legend');
+      if (first && document.activeElement && form.contains(document.activeElement)) { first.setAttribute('tabindex', '-1'); first.focus({ preventScroll: true }); }
+      var top = form.getBoundingClientRect().top + window.scrollY - 130;
+      if (Math.abs(window.scrollY - top) > 40) window.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' });
+    }
+    function err(id, msg) { var e = $('#' + id); if (e) e.textContent = msg || ''; }
+    function chosen() { var c = radios.filter(function (r) { return r.checked; })[0]; return c ? c.value : ''; }
+    function syncCompany() { if (companyField) companyField.hidden = chosen().indexOf('Corporate') !== 0; }
+    radios.forEach(function (r) { r.addEventListener('change', function () { err('err-1'); syncCompany(); }); });
+    ['f-name', 'f-email'].forEach(function (id) {
+      var el = $('#' + id);
+      if (el) el.addEventListener('input', function () { if (el.getAttribute('aria-invalid') === 'true' && el.value.trim() && el.checkValidity()) { el.setAttribute('aria-invalid', 'false'); err('err-3'); } });
+    });
+    function validStep(n) {
+      if (n === 1 && !chosen()) { err('err-1', 'Please choose one option to continue.'); return false; }
+      if (n === 3) {
+        var bad = [];
+        ['f-name', 'f-email'].forEach(function (id) {
+          var el = $('#' + id), ok = el.value.trim() && el.checkValidity();
+          el.setAttribute('aria-invalid', ok ? 'false' : 'true');
+          if (!ok) bad.push(el);
+        });
+        if (bad.length) { err('err-3', bad[0].id === 'f-name' ? 'Please add your name.' : 'Please add a valid email so we can reply.'); bad[0].focus(); return false; }
+        err('err-3');
+      }
+      return true;
+    }
+    form.addEventListener('click', function (e) {
+      if (e.target.closest('[data-next]')) { if (validStep(cur)) show(Math.min(cur + 1, 3)); }
+      if (e.target.closest('[data-back]')) show(Math.max(cur - 1, 1));
+    });
+    form.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && cur < 3 && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); if (validStep(cur)) show(cur + 1); }
+    });
+
+    // Event buttons and "Ask about a date" pre-select the right option
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-pkg]'); if (!a) return;
+      var v = a.getAttribute('data-pkg'), map = { 'Mamas & Minis': 'Mamas & Minis', 'Beginner Lesson': 'Beginner Lesson', 'Upcoming Event': 'Upcoming Event' };
+      radios.forEach(function (r) { r.checked = (r.value === (map[v] || v)); });
+      var note = a.getAttribute('data-note'), msg = $('#f-msg');
+      if (note && msg && !msg.value) msg.value = 'I\'m interested in: ' + note;
+      syncCompany(); err('err-1'); show(chosen() ? 2 : 1);
+    });
+
     form.addEventListener('submit', function (e) {
-      if (!window.fetch) return; // old browsers: normal form post to Netlify
       e.preventDefault();
-      if (!form.checkValidity()) { form.reportValidity(); return; }
+      if (cur !== 3) { if (validStep(cur)) show(cur + 1); return; }
+      if (!validStep(1)) { show(1); return; }
+      if (!validStep(3)) return;
+      if (!window.fetch) { form.submit(); return; }
       var btn = form.querySelector('button[type="submit"]'), status = $('#form-status');
       btn.disabled = true; btn.firstChild.textContent = 'Sending... ';
       status.textContent = '';
@@ -88,8 +132,8 @@
         if (!r[0].ok) throw new Error('netlify');
         window.location.href = '/thanks.html';
       }).catch(function () {
-        btn.disabled = false; btn.firstChild.textContent = 'Send inquiry ';
-        status.textContent = 'Sorry, that didn\'t go through. Please try again, or text Kendria at (718) 440-7414.';
+        btn.disabled = false; btn.firstChild.textContent = 'Send my inquiry ';
+        status.textContent = 'Sorry, that didn\'t go through. Please try sending it again in a moment.';
       });
     });
   }
